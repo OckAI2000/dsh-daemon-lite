@@ -43,7 +43,7 @@ scope for this lite version.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | \`DSH_HOME\` | process env → shell → \`$HOME\` | dsh state home (process env wins) |
-| \`DSH_WEB_PORT\` | \`dsh-proxy.json.listenPort\` → 3080 | web port |
+| \`DSH_WEB_PORT\` | \`profiles/web/cordis.patch.yml\` → \`cordis.patch.yml\` → 3080 | web port (reads \`webserver.config.port\`) |
 | \`DSH_DAEMON_STARTUP_GRACE\` | \`5m\` | no failure counting during startup |
 | \`DSH_DAEMON_CHECK_INTERVAL\` | \`10s\` | watchdog tick |
 | \`DSH_DAEMON_FAIL_THRESHOLD\` | \`5\` | consecutive failed probes before restart |

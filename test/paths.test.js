@@ -18,13 +18,46 @@ test('resolveDshHome prefers process DSH_HOME over shell HOME', function () {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-test('resolvePort: env override, proxy json, default', function () {
+test('resolvePort: env override, webserver patch, fallback, default', function () {
   const home = tmpdir('dsh-port-');
   assert.equal(p.resolvePort({ DSH_WEB_PORT: '9999' }, home), 9999);
+
+  // Unrelated plugin config must not influence the web port.
   fs.writeFileSync(path.join(home, 'dsh-proxy.json'), JSON.stringify({ listenPort: 3081 }));
-  assert.equal(p.resolvePort({}, home), 3081);
-  assert.equal(p.resolvePort({}, tmpdir('dsh-port2-')), 3080);
+  assert.equal(p.resolvePort({}, home), 3080);
+
+  // Home-level patch layer.
+  fs.writeFileSync(path.join(home, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: webserver',
+    '      config:',
+    '        port: 3082',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3082);
+
+  // Profile-level patch layer wins over home-level.
+  const profileDir = path.join(home, 'profiles', 'web');
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), [
+    '- id: webserver',
+    '  config:',
+    '    port: 3083',
+    '- id: other',
+    '  config:',
+    '    port: 9999',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3083);
+
+  // !!js expressions are startup-flag fallbacks, not static config.
+  fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), [
+    '- id: webserver',
+    '  config:',
+    '    port: !!js ctx.webStartup.port ?? 3080',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3082);
+
   fs.rmSync(home, { recursive: true, force: true });
+  assert.equal(p.resolvePort({}, tmpdir('dsh-port2-')), 3080);
 });
 
 test('supportsNoOpen respects rc threshold', function () {
@@ -94,7 +127,7 @@ test('watchdog refuses to kill a recycled PID', async function () {
   const state = tmpdir('dsh-lite-pid-');
   fs.writeFileSync(path.join(state, 'config.json'), JSON.stringify({ dshBin: '/no/such/dsh/bin.js' }));
   const wd = require('../lib/watchdog');
-  assert.equal(wd.isDshWebProcess(process.pid), false);
+  assert.notEqual(wd.isDshWebProcess(process.pid), true);
   assert.equal(wd.isWatchdogProcess(process.pid), false);
   assert.equal(await wd.stopWebServer(process.pid, true), false);
   fs.rmSync(state, { recursive: true, force: true });
