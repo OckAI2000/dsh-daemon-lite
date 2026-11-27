@@ -60,6 +60,109 @@ test('resolvePort: env override, webserver patch, fallback, default', function (
   assert.equal(p.resolvePort({}, tmpdir('dsh-port2-')), 3080);
 });
 
+test('resolvePort reads webserver config from quoted, flow-map, tab and first-valid entries', function () {
+  const home = tmpdir('dsh-yaml-port-');
+  const profileDir = path.join(home, 'profiles', 'web');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const patch = path.join(profileDir, 'cordis.patch.yml');
+
+  fs.writeFileSync(patch, [
+    '- id: "webserver"',
+    '\tconfig:',
+    '\t\tport: "03095"',
+  ].join('\r\n'));
+  assert.equal(p.resolvePort({}, home), 3095);
+
+  fs.writeFileSync(patch, [
+    '- id: webserver',
+    '  config: { port: 3096 }',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3096);
+
+  fs.writeFileSync(patch, [
+    '- id: webserver',
+    '  config: { foo: 1, port: "03096", bar: 2 }',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3096);
+
+  fs.writeFileSync(patch, [
+    '- id: webserver',
+    '  config:',
+    '    port: 0',
+    '    port: 3097',
+    '    port: 3098',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3097);
+
+  fs.writeFileSync(patch, [
+    '- id: webserver',
+    '  other:',
+    '    config:',
+    '      port: 9999',
+    '  config:',
+    '    note: |\n      port: 9998',
+    '    port: 3099',
+  ].join('\n'));
+  assert.equal(p.resolvePort({}, home), 3099);
+
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('validPort accepts integer-like ports in range only', function () {
+  assert.equal(p.validPort('03094'), 3094);
+  assert.equal(p.validPort('1'), 1);
+  assert.equal(p.validPort(65535), 65535);
+  assert.equal(p.validPort(0), 0);
+  assert.equal(p.validPort(65536), 0);
+  assert.equal(p.validPort('99999'), 0);
+  assert.equal(p.validPort('1e21'), 0);
+  assert.equal(p.validPort('abc'), 0);
+  assert.equal(p.validPort('"3094"'), 0);
+});
+
+test('resolvePort rejects invalid env ports and falls back', function () {
+  const home = tmpdir('dsh-invalid-port-');
+  const profileDir = path.join(home, 'profiles', 'web');
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), [
+    '- id: webserver',
+    '  config:',
+    '    port: 3083',
+  ].join('\n'));
+
+  for (const value of ['0', '65536', '99999', '1e21', 'abc', '"3094"']) {
+    assert.equal(p.resolvePort({ DSH_WEB_PORT: value }, home), 3083, value);
+  }
+  assert.equal(p.resolvePort({ DSH_WEB_PORT: '03094' }, home), 3094);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('which only returns executable files and respects explicit empty PATH', function () {
+  const dir = tmpdir('dsh-which-');
+  const exe = path.join(dir, 'executable-tool');
+  const plain = path.join(dir, 'plain-tool');
+  fs.writeFileSync(exe, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(plain, '#!/bin/sh\nexit 0\n', { mode: 0o644 });
+
+  assert.equal(p.which('executable-tool', { PATH: dir }), exe);
+  assert.equal(p.which('plain-tool', { PATH: dir }), null);
+  assert.equal(p.which('executable-tool', { PATH: '' }), null);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('parseDuration clamps positive values and keeps invalid fallback', function () {
+  const def = 1234;
+  assert.equal(p.parseDuration('30d', def), 2147483647);
+  assert.equal(p.parseDuration('100ms', def), 1000);
+  assert.equal(p.parseDuration('1s', def), 1000);
+  assert.equal(p.parseDuration('2m', def), 120000);
+  assert.equal(p.parseDuration('0', def), def);
+  assert.equal(p.parseDuration('-1s', def), def);
+  assert.equal(p.parseDuration('abc', def), def);
+  assert.equal(p.parseDuration(undefined, def), def);
+});
+
 test('supportsNoOpen respects rc threshold', function () {
   assert.equal(p.supportsNoOpen('0.1.0-rc.7'), false);
   assert.equal(p.supportsNoOpen('0.1.0-rc.8'), true);
