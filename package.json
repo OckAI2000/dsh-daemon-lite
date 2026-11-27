@@ -1,0 +1,13 @@
+{
+  "name": "dsh-daemon-lite",
+  "version": "0.1.0",
+  "description": "Minimal self-healing macOS daemon for dsh web (no host plugin, no agent tools)",
+  "license": "MIT",
+  "bin": { "dsh-daemon-lite": "lib/cli.js" },
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "files": ["lib", "README.md", "LICENSE"],
+  "keywords": ["dsh", "daemon", "launchd", "watchdog"]
+}
