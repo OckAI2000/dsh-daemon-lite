@@ -31,7 +31,7 @@ terminal, and liveness is probed using endpoints the dsh core already serves.
 
 \`\`\`sh
 npm link                       # or: npm install -g dsh-daemon-lite
-dsh-daemon-lite install        # add --port 3081 to override the port
+DSH_WEB_PORT=3081 dsh-daemon-lite install   # optional: override the web port
 dsh-daemon-lite status
 \`\`\`
 
