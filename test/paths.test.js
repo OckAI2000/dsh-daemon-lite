@@ -99,3 +99,27 @@ test('watchdog refuses to kill a recycled PID', async function () {
   assert.equal(await wd.stopWebServer(process.pid, true), false);
   fs.rmSync(state, { recursive: true, force: true });
 });
+
+test('watchdog daemon stays alive without a command flag', async function () {
+  const state = tmpdir('dsh-lite-alive-');
+  const server = require('node:http').createServer(function (req, res) { res.writeHead(200); res.end('ok'); });
+  await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
+  const port = server.address().port;
+  fs.writeFileSync(path.join(state, 'config.json'), JSON.stringify({ port: port, intervalMs: 1000 }));
+  fs.writeFileSync(path.join(state, 'installed'), 'test');
+  const wdPath = path.join(__dirname, '..', 'lib', 'watchdog.js');
+  const child = cp.spawn(process.execPath, [wdPath], {
+    cwd: state, env: Object.assign({}, process.env, { DSH_DAEMON_LITE_STATE_DIR: state }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let err = '';
+  child.stderr.on('data', function (d) { err += d; });
+  await new Promise(function (r) { setTimeout(r, 2500); });
+  const stillAlive = child.exitCode === null && child.signalCode === null;
+  child.kill('SIGTERM');
+  await new Promise(function (r) { child.on('exit', r); });
+  if (server.closeAllConnections) server.closeAllConnections();
+  await new Promise(function (r) { server.close(r); });
+  fs.rmSync(state, { recursive: true, force: true });
+  assert.equal(stillAlive, true, 'watchdog exited prematurely: ' + err);
+});
